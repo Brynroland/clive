@@ -1,0 +1,14 @@
+node_modules/
+build/*
+!build/icon.ico
+!build/icon.png
+dist/
+dist-electron/
+release/
+bin/*.exe
+bin/*.dll
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example

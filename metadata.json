@@ -1,0 +1,6 @@
+{
+  "name": "Sanctuary Live",
+  "description": "Church livestream manager with multi-camera switching, worship lyrics, Bible verses, lower thirds, countdowns, sermon recording, and YouTube streaming setup.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

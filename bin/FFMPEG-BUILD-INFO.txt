@@ -1,0 +1,6 @@
+FFmpeg 9.1 Essentials, Windows x64 static build
+Distributor: Gyan Doshi (https://www.gyan.dev/ffmpeg/builds/)
+Archive: https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip
+Archive SHA-256: b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd
+FFmpeg source: https://github.com/FFmpeg/FFmpeg/commit/74e4393595
+License: GPL version 3; see FFMPEG-LICENSE.txt and FFMPEG-README.txt.
