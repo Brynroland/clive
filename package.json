@@ -21,7 +21,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test server/oauthHelpers.test.ts server/pgmOutputHelpers.test.ts server/recordingEncoder.test.ts server/mediaEngine.test.ts src/utils/recordingQuality.test.ts src/utils/colorGrade.test.ts src/utils/recordingPreset.test.ts src/utils/videoFiles.test.ts src/utils/canvasRenderer.test.ts src/utils/overlayAssignments.test.ts"
+    "test": "tsx --test server/oauthHelpers.test.ts server/pgmOutputHelpers.test.ts server/recordingEncoder.test.ts server/mediaEngine.test.ts server/engine/mediaEngine.test.ts server/engine/sourceRegistry.test.ts server/engine/audio/audioEngine.test.ts server/engine/encoding/encodingEngine.test.ts server/engine/streaming/streamingEngine.test.ts server/engine/graphics/graphicsEngine.test.ts server/engine/automation/automationEngine.test.ts src/utils/recordingQuality.test.ts src/utils/colorGrade.test.ts src/utils/recordingPreset.test.ts src/utils/videoFiles.test.ts src/utils/canvasRenderer.test.ts src/utils/overlayAssignments.test.ts"
   },
   "build": {
     "appId": "com.brynetic.churchlive",

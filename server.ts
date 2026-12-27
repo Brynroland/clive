@@ -54,6 +54,8 @@ import {
   runFfmpegJob,
   type RemuxTargetFormat,
 } from './server/mediaEngine.ts';
+import { MediaEngine } from './server/engine/MediaEngine.ts';
+import { createMediaEngineRouter } from './server/engine/routes.ts';
 import type {
   ObsLatency,
   ObsPresetMode,
@@ -458,11 +460,12 @@ function buildFfmpegArgs(options: {
     '-hide_banner',
     '-loglevel', 'warning',
     '-stats',
-    '-probesize', '64k',
+    '-probesize', '128k',
     '-analyzeduration', '1000000',
-    '-fflags', '+genpts',
+    '-thread_queue_size', '1024',
+    '-fflags', '+genpts+discardcorrupt',
     '-i', 'pipe:0',
-    '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+    '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
     '-c:v', encoder.name,
     '-pix_fmt', 'yuv420p',
     '-profile:v', 'high',
@@ -475,13 +478,17 @@ function buildFfmpegArgs(options: {
     '-maxrate', `${videoBitrateKbps}k`,
     '-bufsize', `${videoBitrateKbps * 2}k`,
     '-r', String(fps),
+    '-vsync', 'cfr',
     '-g', String(fps * 2),
     '-keyint_min', String(fps * 2),
     '-sc_threshold', '0',
+    '-af', 'aresample=async=1000:first_pts=0',
     '-c:a', 'aac',
     '-ar', '48000',
     '-ac', '2',
     '-b:a', `${audioBitrateKbps}k`,
+    '-avoid_negative_ts', 'make_zero',
+    '-max_muxing_queue_size', '1024',
   ];
   if (encoder.name === 'libx264') {
     const x264Preset = { fast: 'veryfast', balanced: 'faster', quality: 'slow' }[preset];
@@ -831,6 +838,21 @@ async function main() {
 
   // --- Multi-Version Bible API Routes (MSG, KJV, NKJV, Luganda, ASV, AMP, NIV, ESV, NLT, CSB, NASB, WEB) ---
   app.use('/api/bible', createBibleRouter());
+
+  // --- Phase 1 Modular MediaEngine API Routes ---
+  const engineRecordingsDir = path.resolve(
+    process.env['RECORDINGS_DIR'] || path.join(process.cwd(), 'recordings')
+  );
+  const mediaEngine = new MediaEngine({
+    ffmpegBin: FFMPEG_BIN,
+    ffprobeBin: FFPROBE_BIN,
+    recordingsDir: engineRecordingsDir,
+    registryPath: path.join(engineRecordingsDir, '.brynetic-sources.json'),
+  });
+  void mediaEngine.init().catch((err) => {
+    console.warn('MediaEngine async initialization warning:', err instanceof Error ? err.message : err);
+  });
+  app.use('/api/engine', createMediaEngineRouter(mediaEngine));
 
   const QR_COOKIE_NAME = 'tiktok_qr_nonce';
   const QR_COOKIE_OPTIONS = {
@@ -3022,7 +3044,11 @@ async function main() {
 
           proc.stdin.on('error', () => {});
           proc.stderr.on('data', (chunk: Buffer) => {
-            stderrBuf += chunk.toString('utf8');
+            if (stderrBuf.length < 32_768) {
+              stderrBuf += chunk.toString('utf8');
+            } else {
+              stderrBuf = chunk.toString('utf8').slice(-4096);
+            }
             const lines = stderrBuf.split(/[\r\n]+/);
             stderrBuf = lines.pop() ?? '';
             for (const rawLine of lines) {
@@ -3169,7 +3195,7 @@ async function main() {
         : Buffer.from(data);
       session.bytesWritten += chunk.length;
       try {
-        if (session.proc.stdin.writableLength < 64 * 1024 * 1024) {
+        if (session.proc.stdin.writableLength < 16 * 1024 * 1024) {
           session.proc.stdin.write(chunk);
         } else {
           session.lastError = 'Encoder fell too far behind; lower FPS or resolution for this machine.';
@@ -3523,6 +3549,7 @@ async function main() {
       .filter((proc): proc is NonNullable<typeof proc> => proc !== null);
     const ffmpegChildren = [...streamChildren, ...pgmChildren, ...recordChildren];
     clearInterval(wsHeartbeat);
+    void mediaEngine.shutdown();
     stopAllRelays('Server shutting down');
     stopAllPgmOutputs('Server shutting down');
     for (const ws of Array.from(activeRecordings.keys())) {

@@ -452,8 +452,10 @@ function drawCameraLayerRaw(
   if ((cam.kind === 'video' && cam.src) || (cam.kind === 'playlist' && cam.playlist)) {
     const video = getOrBindFileVideo(cam, cache);
     if (video && video.readyState >= 2) {
-      ctx.fillStyle = '#050608';
-      ctx.fillRect(0, 0, width, height);
+      if (fitMode !== 'cover') {
+        ctx.fillStyle = '#050608';
+        ctx.fillRect(0, 0, width, height);
+      }
       drawFittedMedia(ctx, video, video.videoWidth, video.videoHeight, width, height, fitMode, 1, 0, 0);
       ctx.restore();
       return;
@@ -463,8 +465,10 @@ function drawCameraLayerRaw(
   if ((cam.kind === 'webcam' || cam.kind === 'screen') && cam.stream) {
     const video = getOrBindStreamVideo(cam, cache);
     if (video && video.readyState >= 2) {
-      ctx.fillStyle = '#050608';
-      ctx.fillRect(0, 0, width, height);
+      if (fitMode !== 'cover') {
+        ctx.fillStyle = '#050608';
+        ctx.fillRect(0, 0, width, height);
+      }
       drawFittedMedia(ctx, video, video.videoWidth, video.videoHeight, width, height, fitMode, 1, 0, 0);
       ctx.restore();
       return;
@@ -478,8 +482,10 @@ function drawCameraLayerRaw(
       const zoom = ambientMotion ? 1.03 + Math.sin(nowMs * 0.00018 + seed) * 0.025 : 1.0;
       const panX = ambientMotion ? Math.sin(nowMs * 0.00012 + seed * 2) * 0.55 : 0;
       const panY = ambientMotion ? Math.cos(nowMs * 0.0001 + seed) * 0.35 : 0;
-      ctx.fillStyle = '#050608';
-      ctx.fillRect(0, 0, width, height);
+      if (fitMode !== 'cover' || zoom < 1) {
+        ctx.fillStyle = '#050608';
+        ctx.fillRect(0, 0, width, height);
+      }
       drawFittedMedia(ctx, img, img.naturalWidth, img.naturalHeight, width, height, fitMode, zoom, panX, panY);
       ctx.restore();
       return;

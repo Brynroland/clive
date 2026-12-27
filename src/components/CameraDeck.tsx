@@ -233,24 +233,13 @@ export function CameraDeck({
                     </span>
                   </div>
                 ) : cam.kind === 'video' && cam.src ? (
-                  isPvw ? (
-                    <video
-                      src={cam.src}
-                      muted
-                      loop
-                      playsInline
-                      autoPlay
-                      className={`w-full h-full ${fitClass}`}
-                    />
-                  ) : (
-                    <div
-                      aria-hidden="true"
-                      className="w-full h-full flex flex-col items-center justify-center gap-1 bg-[#131720] text-slate-500"
-                    >
-                      <VideoOff className="w-3.5 h-3.5" />
-                      <span className="text-[8px] font-semibold tracking-wide">VIDEO</span>
-                    </div>
-                  )
+                  <div
+                    aria-hidden="true"
+                    className="w-full h-full flex flex-col items-center justify-center gap-1 bg-[#131720] text-slate-400"
+                  >
+                    <VideoOff className="w-3.5 h-3.5" />
+                    <span className="text-[8px] font-semibold tracking-wide">VIDEO</span>
+                  </div>
                 ) : (cam.kind === 'webcam' || cam.kind === 'screen') && streamIsLive && cam.stream ? (
                   <LiveVideoThumb stream={cam.stream} fitMode={fitMode} />
                 ) : cam.kind === 'webcam' || cam.kind === 'screen' ? (

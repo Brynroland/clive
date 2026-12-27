@@ -101,7 +101,7 @@ export function renderPortraitScene(params: RenderPortraitParams): void {
   if (!sw || !sh) return;
 
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = 'medium';
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = '#07090D';
   ctx.fillRect(0, 0, width, height);

@@ -1,0 +1,12 @@
+export { AutomationHistory } from './AutomationHistory.ts';
+export { AutomationSafetyManager } from './AutomationSafetyManager.ts';
+export { AudioActivityDetector, linearToDbfs, measurePcmBuffer } from './AudioActivityDetector.ts';
+export { AutoCameraSwitcher } from './AutoCameraSwitcher.ts';
+export { AutomationRuleManager } from './AutomationRuleManager.ts';
+export { ScheduleManager, getSystemTimeZone, isValidTimeZone } from './ScheduleManager.ts';
+export { MacroEngine } from './MacroEngine.ts';
+export { MediaPlaylistManager } from './MediaPlaylistManager.ts';
+export { ActionExecutor } from './ActionExecutor.ts';
+export { EventTriggerManager } from './EventTriggerManager.ts';
+export { RemoteControlAuth } from './RemoteControlAuth.ts';
+export { AutomationManager } from './AutomationManager.ts';

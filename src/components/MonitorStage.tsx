@@ -70,6 +70,8 @@ interface MonitorStageProps {
   splitPreviewActive?: boolean;
   onOpenSplitScreen?: () => void;
   isFullHdCanvas?: boolean;
+  programWidth?: number;
+  programHeight?: number;
 }
 
 export function MonitorStage({
@@ -121,11 +123,15 @@ export function MonitorStage({
   splitPreviewActive,
   onOpenSplitScreen,
   isFullHdCanvas = true,
+  programWidth,
+  programHeight,
 }: MonitorStageProps) {
-  const pgmWidth = isFullHdCanvas ? 1920 : 1280;
-  const pgmHeight = isFullHdCanvas ? 1080 : 720;
-  const portraitWidth = isFullHdCanvas ? 1080 : 720;
-  const portraitHeight = isFullHdCanvas ? 1920 : 1280;
+  const pgmWidth = programWidth ?? (isFullHdCanvas ? 1920 : 1280);
+  const pgmHeight = programHeight ?? (isFullHdCanvas ? 1080 : 720);
+  const portraitWidth = pgmHeight;
+  const portraitHeight = pgmWidth;
+  const previewWidth = Math.min(960, pgmWidth);
+  const previewHeight = Math.min(540, pgmHeight);
   const leftPct = Math.round(Math.min(100, audioLevelLeft * 100));
   const rightPct = Math.round(Math.min(100, audioLevelRight * 100));
 
@@ -150,8 +156,8 @@ export function MonitorStage({
           <div className="relative aspect-video w-full bg-[#050608] rounded-md overflow-hidden border border-emerald-600/80 flex-1">
             <canvas
               ref={previewCanvasRef}
-              width={pgmWidth}
-              height={pgmHeight}
+              width={previewWidth}
+              height={previewHeight}
               onPointerDown={onPreviewPointerDown}
               onPointerMove={onPreviewPointerMove}
               onPointerUp={onPreviewPointerUp}

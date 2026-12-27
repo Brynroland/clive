@@ -778,6 +778,148 @@ function registerIpcHandlers() {
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
     return true;
   });
+
+  const ENGINE_ROUTES = {
+    status: { method: 'GET', path: '/api/engine/status' },
+    performance: { method: 'GET', path: '/api/engine/performance' },
+    devices: { method: 'GET', path: '/api/engine/devices' },
+    'devices:refresh': { method: 'POST', path: '/api/engine/devices/refresh' },
+    encoders: { method: 'GET', path: '/api/engine/encoders' },
+    'encoders:refresh': { method: 'POST', path: '/api/engine/encoders/refresh' },
+    'program:cut': { method: 'POST', path: '/api/engine/program/cut' },
+    'program:transition': { method: 'POST', path: '/api/engine/program/transition' },
+    catalog: { method: 'GET', path: '/api/engine/catalog' },
+    sources: { method: 'GET', path: '/api/engine/sources' },
+    'sources:create': { method: 'POST', path: '/api/engine/sources' },
+    'sources:reorder': { method: 'POST', path: '/api/engine/sources/reorder' },
+    'audio:status': { method: 'GET', path: '/api/engine/audio/status' },
+    'audio:backends': { method: 'GET', path: '/api/engine/audio/backends' },
+    'audio:channel:create': { method: 'POST', path: '/api/engine/audio/channels' },
+    'audio:outputs:update': { method: 'PATCH', path: '/api/engine/audio/outputs' },
+    'encoding:detectors': { method: 'GET', path: '/api/engine/encoding/detectors' },
+    'encoding:detectors:refresh': { method: 'POST', path: '/api/engine/encoding/detectors/refresh' },
+    'encoding:presets': { method: 'GET', path: '/api/engine/encoding/presets' },
+    'encoding:status': { method: 'GET', path: '/api/engine/encoding/status' },
+    'encoding:disk': { method: 'GET', path: '/api/engine/encoding/disk' },
+    'encoding:library': { method: 'GET', path: '/api/engine/encoding/library' },
+    'encoding:select': { method: 'POST', path: '/api/engine/encoding/select' },
+    'encoding:remux': { method: 'POST', path: '/api/engine/encoding/library/remux' },
+    'encoding:library:rename': { method: 'PATCH', path: '/api/engine/encoding/library/rename' },
+    'streaming:status': { method: 'GET', path: '/api/engine/stream-engine/status' },
+    'streaming:platforms': { method: 'GET', path: '/api/engine/stream-engine/platforms' },
+    'streaming:profiles': { method: 'GET', path: '/api/engine/stream-engine/profiles' },
+    'streaming:destinations': { method: 'GET', path: '/api/engine/stream-engine/destinations' },
+    'streaming:destination:create': { method: 'POST', path: '/api/engine/stream-engine/destinations' },
+    'streaming:events': { method: 'GET', path: '/api/engine/stream-engine/events' },
+    'streaming:stop-all': { method: 'POST', path: '/api/engine/stream-engine/stop-all' },
+    'graphics:status': { method: 'GET', path: '/api/engine/graphics/status' },
+    'graphics:clear-all': { method: 'POST', path: '/api/engine/graphics/clear-all' },
+    'graphics:sources': { method: 'GET', path: '/api/engine/graphics/sources' },
+    'graphics:source:create': { method: 'POST', path: '/api/engine/graphics/sources' },
+    'graphics:lower-third:create': { method: 'POST', path: '/api/engine/graphics/lower-thirds' },
+    'graphics:ticker:update': { method: 'PATCH', path: '/api/engine/graphics/ticker' },
+    'graphics:ticker:control': { method: 'POST', path: '/api/engine/graphics/ticker/control' },
+    'graphics:scoreboard:update': { method: 'PATCH', path: '/api/engine/graphics/scoreboard' },
+    'graphics:scoreboard:control': { method: 'POST', path: '/api/engine/graphics/scoreboard/control' },
+    'graphics:transition:select': { method: 'POST', path: '/api/engine/graphics/transitions/select' },
+    'graphics:transition:start': { method: 'POST', path: '/api/engine/graphics/transitions/start' },
+    'scenes:status': { method: 'GET', path: '/api/engine/scene-control/status' },
+    'scenes:select': { method: 'POST', path: '/api/engine/scene-control/select' },
+    'scenes:take': { method: 'POST', path: '/api/engine/scene-control/take' },
+    'automation:status': { method: 'GET', path: '/api/engine/automation/status' },
+    'automation:pause': { method: 'POST', path: '/api/engine/automation/pause' },
+    'automation:override:clear': { method: 'POST', path: '/api/engine/automation/override/clear' },
+    'automation:macro:stop': { method: 'POST', path: '/api/engine/automation/macros/stop' },
+  };
+
+  const resolveEngineRoute = (action, payload) => {
+    if (ENGINE_ROUTES[action]) return ENGINE_ROUTES[action];
+    if (action === 'encoding:library:delete') {
+      const fileName = payload && typeof payload.fileName === 'string' ? payload.fileName.trim() : '';
+      if (!/^[a-zA-Z0-9._-]{1,128}$/.test(fileName) || fileName.includes('..')) return null;
+      return { method: 'DELETE', path: `/api/engine/encoding/library/${encodeURIComponent(fileName)}` };
+    }
+    const id = payload && typeof payload.id === 'string' ? payload.id.trim() : '';
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) return null;
+    if (action === 'sources:update') return { method: 'PATCH', path: `/api/engine/sources/${id}` };
+    if (action === 'sources:delete') return { method: 'DELETE', path: `/api/engine/sources/${id}` };
+    if (action === 'sources:duplicate') return { method: 'POST', path: `/api/engine/sources/${id}/duplicate` };
+    if (action === 'sources:connect') return { method: 'POST', path: `/api/engine/sources/${id}/connect` };
+    if (action === 'sources:disconnect') return { method: 'POST', path: `/api/engine/sources/${id}/disconnect` };
+    if (action === 'sources:reconnect') return { method: 'POST', path: `/api/engine/sources/${id}/reconnect` };
+    if (action === 'audio:channel:update') return { method: 'PATCH', path: `/api/engine/audio/channels/${id}` };
+    if (action === 'audio:channel:delete') return { method: 'DELETE', path: `/api/engine/audio/channels/${id}` };
+    if (action === 'audio:channel:enhance') return { method: 'POST', path: `/api/engine/audio/channels/${id}/enhance` };
+    if (action === 'audio:bus:update') return { method: 'PATCH', path: `/api/engine/audio/buses/${id}` };
+    if (action === 'streaming:destination:update') return { method: 'PATCH', path: `/api/engine/stream-engine/destinations/${id}` };
+    if (action === 'streaming:destination:duplicate') return { method: 'POST', path: `/api/engine/stream-engine/destinations/${id}/duplicate` };
+    if (action === 'streaming:destination:delete') return { method: 'DELETE', path: `/api/engine/stream-engine/destinations/${id}` };
+    if (action === 'streaming:destination:test') return { method: 'POST', path: `/api/engine/stream-engine/destinations/${id}/test` };
+    if (action === 'streaming:destination:start') return { method: 'POST', path: `/api/engine/stream-engine/destinations/${id}/start` };
+    if (action === 'streaming:destination:stop') return { method: 'POST', path: `/api/engine/stream-engine/destinations/${id}/stop` };
+    if (action === 'streaming:destination:reconnect') return { method: 'POST', path: `/api/engine/stream-engine/destinations/${id}/reconnect` };
+    if (action === 'graphics:source:update') return { method: 'PATCH', path: `/api/engine/graphics/sources/${id}` };
+    if (action === 'graphics:source:delete') return { method: 'DELETE', path: `/api/engine/graphics/sources/${id}` };
+    if (action === 'graphics:source:duplicate') return { method: 'POST', path: `/api/engine/graphics/sources/${id}/duplicate` };
+    if (action === 'graphics:source:visibility') return { method: 'POST', path: `/api/engine/graphics/sources/${id}/visibility` };
+    if (action === 'graphics:lower-third:update') return { method: 'PATCH', path: `/api/engine/graphics/lower-thirds/${id}` };
+    if (action === 'graphics:lower-third:delete') return { method: 'DELETE', path: `/api/engine/graphics/lower-thirds/${id}` };
+    if (action === 'graphics:lower-third:trigger') return { method: 'POST', path: `/api/engine/graphics/lower-thirds/${id}/trigger` };
+    if (action === 'automation:macro:run') return { method: 'POST', path: `/api/engine/automation/macros/${id}/run` };
+    return null;
+  };
+
+  ipcMain.handle('desktop:engine:invoke', async (event, action, payload) => {
+    if (!requireTrustedAppSender(event)) throw new Error('Untrusted media engine request.');
+    const route = typeof action === 'string' ? resolveEngineRoute(action, payload) : null;
+    if (!route) throw new Error('Unsupported media engine action.');
+
+    const bodyStr =
+      (route.method === 'POST' || route.method === 'PATCH') && payload && typeof payload === 'object'
+        ? JSON.stringify(payload)
+        : '';
+
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: serverPort,
+          path: route.path,
+          method: route.method,
+          headers:
+            bodyStr.length > 0
+              ? {
+                  'Content-Type': 'application/json',
+                  'Content-Length': Buffer.byteLength(bodyStr),
+                  Origin: localOrigin,
+                }
+              : { Origin: localOrigin },
+        },
+        (res) => {
+          let data = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk) => {
+            if (data.length < 2 * 1024 * 1024) data += chunk;
+          });
+          res.on('end', () => {
+            if ((res.statusCode || 500) >= 400) {
+              reject(new Error(data || `Engine IPC failed (${res.statusCode}).`));
+              return;
+            }
+            try {
+              resolve(JSON.parse(data));
+            } catch {
+              reject(new Error('Invalid JSON response from media engine.'));
+            }
+          });
+        }
+      );
+      req.setTimeout(10_000, () => req.destroy(new Error('Media engine IPC request timed out.')));
+      req.on('error', reject);
+      if (bodyStr.length > 0) req.write(bodyStr);
+      req.end();
+    });
+  });
 }
 
 app.whenReady().then(async () => {

@@ -49,7 +49,7 @@ import {
 } from './utils/canvasRenderer';
 import { DEFAULT_CAMERA_COLOR_GRADE, parseCubeLut } from './utils/colorGrade';
 import { renderPortraitScene } from './utils/portraitRenderer';
-import { isRecordingResolution } from './utils/recordingQuality';
+import { getRecordingDimensions, isRecordingResolution } from './utils/recordingQuality';
 import { isAssignedImageOverlay } from './utils/overlayAssignments';
 import {
   OBS_REFERENCE_RECORDING_CONFIG,
@@ -77,10 +77,13 @@ import { useAudioAnalyser } from './hooks/useAudioAnalyser';
 import { useSermonRecorder } from './hooks/useSermonRecorder';
 import { useYouTubeStreamer } from './hooks/useYouTubeStreamer';
 import { usePgmOutputEngine } from './hooks/usePgmOutputEngine';
+import { useMediaEngine } from './hooks/useMediaEngine';
+import { mediaEngineClient } from './utils/mediaEngineClient';
 import { TopBar } from './components/TopBar';
 import { MonitorStage } from './components/MonitorStage';
 import { CameraDeck } from './components/CameraDeck';
 import { InputControlStrip } from './components/InputControlStrip';
+import { SourceManagerPanel } from './components/SourceManagerPanel';
 import { BottomDockDrawer } from './components/BottomDockDrawer';
 import { CleanFeedModal } from './components/CleanFeedModal';
 import { AddInputModal } from './components/AddInputModal';
@@ -256,7 +259,7 @@ export default function App() {
     loadFromStorage<PortraitFitMode>(STORAGE_KEYS.portraitFitMode, 'cover')
   );
   const [recordingMode, setRecordingMode] = useState<RecordingMode>(() =>
-    loadFromStorage<RecordingMode>(STORAGE_KEYS.recordingMode, 'dual')
+    loadFromStorage<RecordingMode>(STORAGE_KEYS.recordingMode, 'single-landscape')
   );
   const [recordingFormat, setRecordingFormat] = useState<RecordingFormat>(() =>
     (() => {
@@ -273,6 +276,7 @@ export default function App() {
       loadFromStorage<RecordingConfiguration | null>(STORAGE_KEYS.recordingConfig, null)
     )
   );
+  const mediaEngine = useMediaEngine();
   const [encoderStatus, setEncoderStatus] = useState<{
     ffmpegAvailable: boolean;
     encoders: { software: boolean; nvenc: boolean; qsv: boolean; amf: boolean };
@@ -964,26 +968,18 @@ export default function App() {
   }, [recordingConfig]);
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/pgm/outputs/capabilities')
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setEncoderStatus({
-          ffmpegAvailable: Boolean(data.ffmpegAvailable),
-          encoders: data.encoders ?? {
-            software: false,
-            nvenc: false,
-            qsv: false,
-            amf: false,
-          },
-        });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (!mediaEngine.status?.encoders?.checkedAt) return;
+    const enc = mediaEngine.status.encoders;
+    setEncoderStatus({
+      ffmpegAvailable: enc.ffmpegAvailable,
+      encoders: {
+        software: enc.software,
+        nvenc: enc.nvenc,
+        qsv: enc.qsv,
+        amf: enc.amf,
+      },
+    });
+  }, [mediaEngine.status]);
 
   useEffect(() => {
     try {
@@ -1344,7 +1340,8 @@ export default function App() {
     previewSplitVisible,
     backdropSrc,
     isCaptureActive: false,
-    targetFps: recordingMode === 'dual' ? Math.min(recordingConfig.fps, 24) : recordingConfig.fps,
+    recordingMode,
+    targetFps: recordingConfig.fps,
   });
 
   const isCaptureActive =
@@ -1378,7 +1375,8 @@ export default function App() {
       previewSplitVisible,
       backdropSrc,
       isCaptureActive,
-      targetFps: recordingMode === 'dual' ? Math.min(recordingConfig.fps, 24) : recordingConfig.fps,
+      recordingMode,
+      targetFps: recordingConfig.fps,
     };
   }, [
     ambientMotion,
@@ -1447,9 +1445,12 @@ export default function App() {
     try {
       outputChannelRef.current?.postMessage({ type: 'OUTPUT_STATE', payload });
     } catch {}
-    try {
-      localStorage.setItem(OUTPUT_SNAPSHOT_KEY, JSON.stringify(payload));
-    } catch {}
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(OUTPUT_SNAPSHOT_KEY, JSON.stringify(payload));
+      } catch {}
+    }, 250);
+    return () => window.clearTimeout(timer);
   }, [
     ambientMotion,
     backdropSrc,
@@ -1473,6 +1474,7 @@ export default function App() {
     let lastPreviewRender = 0;
     let lastPreviewSig = '';
     let lastOutputClientCheck = 0;
+    let lastPortraitRender = 0;
     let lastPgmOutputFrameAt = 0;
     let lastOutputErrorAt = 0;
     let lastPgmSig = '';
@@ -1766,7 +1768,15 @@ export default function App() {
       if (pgmCanvas && shouldRenderProgram) {
         let portraitBaseCanvas: HTMLCanvasElement = pgmCanvas;
 
-        if (hasProgramOverlay) {
+        const needsFullPortrait = s.recordingMode !== 'single-landscape';
+        const shouldRenderPortrait =
+          needsFullPortrait ||
+          (!s.isCaptureActive && now - lastPortraitRender >= 125);
+        const needsCleanFeed =
+          activeOutputModes.includes('clean') ||
+          (hasProgramOverlay && shouldRenderPortrait);
+
+        if (hasProgramOverlay && needsCleanFeed) {
           if (!rawProgramCanvasRef.current) {
             const off = document.createElement('canvas');
             off.width = pgmCanvas.width;
@@ -1832,29 +1842,32 @@ export default function App() {
           });
         }
 
-        // Render Portrait 9:16 Canvas (720×1280) with native vertical-wrapped overlays
-        const portraitCanvas = portraitCanvasRef.current;
-        const pCtx = getCtx(portraitCanvas);
-        if (portraitCanvas && pCtx) {
-          renderPortraitScene({
-            ctx: pCtx,
-            sourceCanvas: pgmCanvas,
-            rawCameraCanvas: portraitBaseCanvas,
-            width: portraitCanvas.width,
-            height: portraitCanvas.height,
-            fitMode: s.portraitFitMode,
-            lyrics: s.lyricsOverlay,
-            bible: s.bibleOverlay,
-            lowerThird: s.lowerThirdOverlay,
-            countdown: s.countdown,
-            allCameras: s.cameras,
-            graphicOverlayCameraIds: s.graphicOverlayCameraIds,
-            cache: assetCacheRef.current,
-          });
+        // Render Portrait 9:16 Canvas only when needed (full rate in portrait/dual, throttled idle preview in 16:9 mode)
+        if (shouldRenderPortrait) {
+          lastPortraitRender = now;
+          const portraitCanvas = portraitCanvasRef.current;
+          const pCtx = getCtx(portraitCanvas);
+          if (portraitCanvas && pCtx) {
+            renderPortraitScene({
+              ctx: pCtx,
+              sourceCanvas: pgmCanvas,
+              rawCameraCanvas: portraitBaseCanvas,
+              width: portraitCanvas.width,
+              height: portraitCanvas.height,
+              fitMode: s.portraitFitMode,
+              lyrics: s.lyricsOverlay,
+              bible: s.bibleOverlay,
+              lowerThird: s.lowerThirdOverlay,
+              countdown: s.countdown,
+              allCameras: s.cameras,
+              graphicOverlayCameraIds: s.graphicOverlayCameraIds,
+              cache: assetCacheRef.current,
+            });
+          }
         }
       }
 
-      if (now - lastOutputClientCheck >= 500) {
+      if (!document.hidden && now - lastOutputClientCheck >= 3000) {
         lastOutputClientCheck = now;
         void refreshOutputClients();
       }
@@ -2103,6 +2116,7 @@ export default function App() {
     setIsTransitioning(false);
     setProgramCameraId(previewCameraId);
     setPreviewCameraId(programCameraId);
+    void mediaEngineClient.cut().catch(() => {});
   }, [overlayButtonAssignments, previewCameraId, previewOverlaySelectionId, programCameraId]);
 
   const handleAuto = useCallback(() => {
@@ -2129,6 +2143,7 @@ export default function App() {
       type: transitionType,
     };
     setIsTransitioning(true);
+    void mediaEngineClient.transition('fade', transitionDurationMs).catch(() => {});
   }, [
     handleCut,
     overlayButtonAssignments,
@@ -3432,7 +3447,9 @@ export default function App() {
           programCamera={programCamera}
           splitActive={splitScreen.visible}
           splitPreviewActive={previewSplitVisible}
-          isFullHdCanvas={true}
+          isFullHdCanvas={recordingConfig.resolution === '1920x1080'}
+          programWidth={getRecordingDimensions(recordingConfig.resolution, '16:9').width}
+          programHeight={getRecordingDimensions(recordingConfig.resolution, '16:9').height}
           onOpenSplitScreen={() => {
             setActiveDock('split-screen');
             setIsDockOpen(true);
@@ -3520,6 +3537,21 @@ export default function App() {
           activeGraphicOverlayIds={activeGraphicOverlayIds}
           onToggleImageOverlay={handleToggleImageOverlay}
           onUpdateImageOverlayTransform={handleUpdateImageOverlayTransform}
+        />
+
+        <SourceManagerPanel
+          sources={mediaEngine.sources}
+          catalog={mediaEngine.catalog}
+          devices={mediaEngine.devices}
+          onRefreshDevices={mediaEngine.refreshDevices}
+          onCreateSource={mediaEngine.createSource}
+          onUpdateSource={mediaEngine.updateSource}
+          onDeleteSource={mediaEngine.deleteSource}
+          onDuplicateSource={mediaEngine.duplicateSource}
+          onReorderSources={mediaEngine.reorderSources}
+          onConnectSource={mediaEngine.connectSource}
+          onDisconnectSource={mediaEngine.disconnectSource}
+          onReconnectSource={mediaEngine.reconnectSource}
         />
       </main>
 
@@ -3885,17 +3917,27 @@ export default function App() {
           {activeDock === 'audio' && (
             <AudioMixerDock
               channels={audio.channels}
+              buses={audio.buses}
               masterMuted={audio.isMuted}
               masterGain={audio.gain}
               masterMonitor={audio.masterMonitor}
               masterLevelLeft={audio.levelLeft}
               masterLevelRight={audio.levelRight}
+              meterDecayDbPerSec={audio.meterDecayDbPerSec}
+              sampleRate={audio.sampleRate}
+              latencyMs={audio.latencyMs}
+              feedbackWarnings={audio.feedbackWarnings}
               audioError={audio.error}
               availableDevices={audio.availableDevices}
               onRefreshDevices={audio.refreshDevices}
               onAddMicInput={audio.addMicInput}
               onRemoveChannel={audio.removeChannel}
+              onRenameChannel={audio.renameChannel}
               onUpdateChannel={audio.updateChannel}
+              onUpdateChannelDsp={audio.updateChannelDsp}
+              onEnhanceVoice={audio.enhanceVoice}
+              onUpdateBus={audio.updateBus}
+              onChangeMeterDecay={audio.setMeterDecayDbPerSec}
               onToggleMasterMute={audio.toggleMute}
               onChangeMasterGain={audio.setGain}
               onToggleMasterMonitor={audio.toggleMasterMonitor}

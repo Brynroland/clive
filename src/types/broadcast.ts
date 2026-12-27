@@ -165,15 +165,29 @@ export interface AudioChannelState {
   kind: AudioChannelKind;
   cameraId?: string;
   deviceId?: string;
-  gain: number; // 0..1.5
+  gain: number; // 0..1.5 linear multiplier
+  volumeDb?: number; // logarithmic dB representation (-96..+12)
   pan: number; // -1..1
   muted: boolean;
   solo: boolean;
   playInProgram: boolean;
   audioFollowVideo: boolean;
   monitorLocal: boolean;
+  monitorMode?: 'off' | 'monitor-only' | 'monitor-and-output' | 'output-only';
+  syncOffsetMs?: number;
+  busSends?: Array<'master' | 'mic' | 'music' | 'media' | 'aux1' | 'aux2'>;
+  recordingTracks?: number[];
+  dsp?: import('../utils/audioDsp').ChannelDspState;
   levelLeft: number; // 0..1
   levelRight: number; // 0..1
+  peakLeftDb?: number;
+  peakRightDb?: number;
+  rmsLeftDb?: number;
+  rmsRightDb?: number;
+  peakHoldLeftDb?: number;
+  peakHoldRightDb?: number;
+  clipLeft?: boolean;
+  clipRight?: boolean;
   isActiveOnProgram?: boolean;
   removable?: boolean;
 }

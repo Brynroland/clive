@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   Check,
   ChevronDown,
   Copy,
   ExternalLink,
   Layers,
+  LayoutGrid,
   MonitorPlay,
   Radio,
   Tv,
 } from 'lucide-react';
 import { WorkspaceView } from '../types/broadcast';
 import { formatTimecode } from '../utils/formatters';
+import { StreamingWorkspaceModal } from './streaming/StreamingWorkspaceModal';
+import { GraphicsStudioModal } from './graphics/GraphicsStudioModal';
+import { AutomationStudioModal } from './scenes/AutomationStudioModal';
 
 interface TopBarProps {
   activeView: WorkspaceView;
@@ -67,6 +72,9 @@ export function TopBar({
   const isStopping = streamState === 'stopping';
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [streamModalOpen, setStreamModalOpen] = useState(false);
+  const [graphicsModalOpen, setGraphicsModalOpen] = useState(false);
+  const [scenesModalOpen, setScenesModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState<OutputKey | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const isDesktop = typeof window !== 'undefined' && Boolean(window.bryneticDesktop?.isDesktop);
@@ -131,8 +139,42 @@ export function TopBar({
         )}
       </div>
 
-      {/* Output Link Copy dropdown + Primary Go Live button */}
+      {/* Output Link Copy dropdown + Graphics & Stream Engine triggers + Primary Go Live button */}
       <div className="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setScenesModalOpen(true)}
+          className="h-8 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-slate-200 text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          title="Open Scenes, Automation & Macros Studio"
+        >
+          <LayoutGrid className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          <span className="hidden md:inline">Scenes</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setGraphicsModalOpen(true)}
+          className="h-8 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-slate-200 text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          title="Open Graphics, Overlays & Chroma Key Studio"
+        >
+          <Layers className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+          <span className="hidden md:inline">Graphics</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStreamModalOpen(true)}
+          className="h-8 px-2.5 rounded-md bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-slate-200 text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          title="Open Streaming Engine & Destinations"
+        >
+          <Activity
+            className={`w-3.5 h-3.5 shrink-0 ${
+              isLive ? 'text-red-400' : isConnecting ? 'text-amber-400' : 'text-emerald-400'
+            }`}
+          />
+          <span className="hidden md:inline">Stream Engine</span>
+        </button>
+
         <div ref={menuRef} className="relative">
           <button
             type="button"
@@ -246,6 +288,10 @@ export function TopBar({
           </span>
         </button>
       </div>
+
+      <StreamingWorkspaceModal open={streamModalOpen} onClose={() => setStreamModalOpen(false)} />
+      <GraphicsStudioModal open={graphicsModalOpen} onClose={() => setGraphicsModalOpen(false)} />
+      <AutomationStudioModal open={scenesModalOpen} onClose={() => setScenesModalOpen(false)} />
     </header>
   );
 }

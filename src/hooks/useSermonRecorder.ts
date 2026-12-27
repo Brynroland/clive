@@ -108,18 +108,18 @@ function getPreferredMimeTypes(format: RecordingFormat): string[] {
   if (format === 'mkv') {
     return [
       ...h264HighToBaseline,
-      'video/x-matroska;codecs=vp9,opus',
       'video/x-matroska;codecs=vp8,opus',
+      'video/x-matroska;codecs=vp9,opus',
       'video/x-matroska',
-      'video/webm;codecs=vp9,opus',
       'video/webm;codecs=vp8,opus',
+      'video/webm;codecs=vp9,opus',
       'video/webm',
     ];
   }
   return [
-    'video/webm;codecs=vp9,opus',
     'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8',
     'video/webm',
   ];
 }
@@ -259,18 +259,30 @@ function createRecordingCapture(
   if (!context) throw new Error('Could not create the recording video canvas.');
 
   context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = 'high';
+  context.imageSmoothingQuality = 'medium';
   const copyFrame = () => context.drawImage(sourceCanvas, 0, 0, width, height);
   copyFrame();
 
   const stream = captureCanvas.captureStream(fps);
-  const intervalMs = Math.max(16, Math.round(1000 / Math.max(1, fps)));
-  const timerId = window.setInterval(copyFrame, intervalMs);
+  const intervalMs = 1000 / Math.max(1, fps);
+  let lastCopy = performance.now();
+  let stopped = false;
+  let rafId = 0;
+  const tick = (now: number) => {
+    if (stopped) return;
+    if (now - lastCopy >= intervalMs - 1) {
+      lastCopy = now;
+      copyFrame();
+    }
+    rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
 
   return {
     stream,
     stop: () => {
-      window.clearInterval(timerId);
+      stopped = true;
+      cancelAnimationFrame(rafId);
       stream.getVideoTracks().forEach((track) => track.stop());
     },
   };
@@ -783,7 +795,7 @@ export function useSermonRecorder({
       sessionMetaRef.current = meta;
       pendingStopsRef.current = 0;
 
-      const captureFps = Math.min(recordingConfig.fps, 30);
+      const captureFps = recordingConfig.fps;
       // Mark recording active before encoder allocation. Yield once per output
       // so the browser can paint REC immediately and never block the canvas loop.
       setStatus('recording');
@@ -1006,9 +1018,16 @@ export function useSermonRecorder({
               if (entry.directWs && entry.directReady && entry.directWs.readyState === WebSocket.OPEN) {
                 const ws = entry.directWs;
                 const chunk = ev.data;
+                if (ws.bufferedAmount > 8 * 1024 * 1024) {
+                  setEncoderNotice(
+                    'Recording queue is backing up — try 720p or 30 FPS for smoother audio/video sync.'
+                  );
+                  return;
+                }
                 entry.directSendChain = (entry.directSendChain ?? Promise.resolve()).then(
                   async () => {
                     try {
+                      if (entry.directWs !== ws || ws.readyState !== WebSocket.OPEN) return;
                       const buf = await chunk.arrayBuffer();
                       if (entry.directWs === ws && ws.readyState === WebSocket.OPEN) {
                         ws.send(buf);
@@ -1031,7 +1050,7 @@ export function useSermonRecorder({
             setError(`Recording error on ${aspectRatio} track.`);
           };
 
-          recorder.start(500);
+          recorder.start(useDirectDiskRecording ? 250 : 1000);
           created.push(entry);
           activeRecordersRef.current = [...created];
           pendingStopsRef.current += 1;

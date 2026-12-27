@@ -185,6 +185,22 @@ export function buildObsRecordingFfmpegArgs(options: ObsRecordingEncoderOptions)
   const safeBFrames = Math.max(0, Math.min(4, Math.round(bFrames)));
   const level = width >= 1920 || height >= 1920 || fps >= 60 ? '4.2' : '4.0';
 
+  const isLivePipe = inputPath === 'pipe:0';
+  const inputFlags = isLivePipe
+    ? [
+        '-fflags',
+        '+genpts+discardcorrupt',
+        '-probesize',
+        '128k',
+        '-analyzeduration',
+        '1000000',
+        '-thread_queue_size',
+        '1024',
+        '-i',
+        inputPath,
+      ]
+    : ['-fflags', '+genpts+discardcorrupt', '-i', inputPath];
+
   if (format === 'webm') {
     const vp9Crf = Math.max(18, Math.min(40, safeQp + 10));
     const cpuUsed = presetMode === 'automatic-performance' ? '4' : '2';
@@ -193,18 +209,19 @@ export function buildObsRecordingFfmpegArgs(options: ObsRecordingEncoderOptions)
       '-hide_banner',
       '-loglevel',
       'error',
-      '-fflags',
-      '+genpts',
-      '-i',
-      inputPath,
+      ...inputFlags,
       '-map',
       '0:v:0',
       '-map',
       `0:a:${Math.max(0, audioTrack - 1)}?`,
       '-vf',
-      `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+      `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=${
+        presetMode === 'automatic-performance' ? 'fast_bilinear' : 'bicubic'
+      },pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
       '-r',
       String(fps),
+      '-vsync',
+      'cfr',
       '-c:v',
       'libvpx-vp9',
       '-pix_fmt',
@@ -225,10 +242,18 @@ export function buildObsRecordingFfmpegArgs(options: ObsRecordingEncoderOptions)
       'bt709',
       '-colorspace',
       'bt709',
+      '-af',
+      'aresample=async=1000:first_pts=0',
       '-c:a',
       'libopus',
+      '-ar',
+      '48000',
       '-b:a',
       `${safeAudioBitrate}k`,
+      '-avoid_negative_ts',
+      'make_zero',
+      '-max_muxing_queue_size',
+      '1024',
       outputPath,
     ];
   }
@@ -238,18 +263,19 @@ export function buildObsRecordingFfmpegArgs(options: ObsRecordingEncoderOptions)
     '-hide_banner',
     '-loglevel',
     'error',
-    '-fflags',
-    '+genpts',
-    '-i',
-    inputPath,
+    ...inputFlags,
     '-map',
     '0:v:0',
     '-map',
     `0:a:${Math.max(0, audioTrack - 1)}?`,
     '-vf',
-    `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=bicubic,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
+    `scale=${width}:${height}:force_original_aspect_ratio=decrease:flags=${
+      presetMode === 'automatic-performance' ? 'fast_bilinear' : 'bicubic'
+    },pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`,
     '-r',
     String(fps),
+    '-vsync',
+    'cfr',
     '-c:v',
     encoderName,
     '-pix_fmt',
@@ -326,7 +352,7 @@ export function buildObsRecordingFfmpegArgs(options: ObsRecordingEncoderOptions)
       `b-adapt=${isLowCpu ? 1 : 2}`,
       ...(rateControl === 'cbr' ? ['nal-hrd=cbr', 'force-cfr=1'] : []),
     ].join(':');
-    args.push('-x264-params', x264Params);
+    args.push('-threads', '0', '-x264-params', x264Params);
   } else if (encoderName === 'h264_qsv') {
     const qsvPreset = QSV_PRESET_BY_TARGET_USAGE[targetUsage] ?? 'medium';
     args.push('-preset', qsvPreset);
@@ -426,7 +452,22 @@ export function buildObsRecordingFfmpegArgs(options: ObsRecordingEncoderOptions)
     }
   }
 
-  args.push('-c:a', 'aac', '-ar', '48000', '-ac', '2', '-b:a', `${safeAudioBitrate}k`);
+  args.push(
+    '-af',
+    'aresample=async=1000:first_pts=0',
+    '-c:a',
+    'aac',
+    '-ar',
+    '48000',
+    '-ac',
+    '2',
+    '-b:a',
+    `${safeAudioBitrate}k`,
+    '-avoid_negative_ts',
+    'make_zero',
+    '-max_muxing_queue_size',
+    '1024'
+  );
 
   if (format === 'mp4' || format === 'mov') {
     if (options.fragmentedMp4 && format === 'mp4') {

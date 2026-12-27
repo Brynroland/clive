@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   Archive,
   Download,
@@ -9,9 +8,11 @@ import {
   Loader2,
   Pause,
   Play,
+  SlidersHorizontal,
   Square,
   Video,
 } from 'lucide-react';
+import { OutputSettingsModal } from '../encoding/OutputSettingsModal';
 import {
   RecordingDestination,
   RecordingErrorInfo,
@@ -127,13 +128,7 @@ export function RecordingDock({
     rootDir: 'recordings/',
     subfolders: [],
   });
-  const [sysDiag, setSysDiag] = useState<{
-    cpuCores: number;
-    memory: { totalBytes: number; freeBytes: number; processRssBytes: number };
-    storage: { availableBytes: number; totalBytes: number; lowSpaceWarning: boolean };
-    recommendedProfile: 'low-performance' | 'balanced' | 'high-quality';
-    recommendedReason: string;
-  } | null>(null);
+  const [outputSettingsOpen, setOutputSettingsOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -145,14 +140,6 @@ export function RecordingDock({
             rootDir: data.rootDir,
             subfolders: Array.isArray(data.subfolders) ? data.subfolders : [],
           });
-        }
-      })
-      .catch(() => {});
-    fetch('/api/media/diagnostics', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (active && data && typeof data.cpuCores === 'number') {
-          setSysDiag(data);
         }
       })
       .catch(() => {});
@@ -180,9 +167,19 @@ export function RecordingDock({
       <div className="bg-[#0B0E14] border border-white/[0.08] rounded-md p-2.5 flex flex-col justify-between gap-2 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[12px] font-semibold text-slate-100">Format &amp; Layout</span>
-          <span className="font-mono text-[10px] text-slate-400">
-            {RECORDING_RESOLUTION_OPTIONS.find((option) => option.value === recordingResolution)?.label} output
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-[10px] text-slate-400">
+              {RECORDING_RESOLUTION_OPTIONS.find((option) => option.value === recordingResolution)?.label} output
+            </span>
+            <button
+              type="button"
+              onClick={() => setOutputSettingsOpen(true)}
+              className="h-5 px-1.5 rounded border border-white/10 bg-[#131720] hover:bg-white/10 text-[10px] text-slate-200 inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <SlidersHorizontal className="w-2.5 h-2.5" />
+              <span>Output Settings</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
@@ -519,27 +516,6 @@ export function RecordingDock({
           </div>
         )}
 
-        {sysDiag && (
-          <div className="rounded border border-white/[0.06] bg-[#131720] px-2 py-1.5 text-[9.5px] font-mono text-slate-300 space-y-0.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 text-slate-400">
-                <Activity className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span>
-                  {sysDiag.cpuCores}c · {formatBytes(sysDiag.memory.freeBytes)} free RAM
-                </span>
-              </span>
-              <span className={sysDiag.storage.lowSpaceWarning ? 'text-amber-400' : 'text-slate-400'}>
-                {sysDiag.storage.availableBytes > 0
-                  ? `${formatBytes(sysDiag.storage.availableBytes)} free`
-                  : 'Disk N/A'}
-              </span>
-            </div>
-            <div className="text-[9px] text-slate-400 truncate" title={sysDiag.recommendedReason}>
-              Profile: <span className="uppercase text-slate-200">{sysDiag.recommendedProfile}</span> — {sysDiag.recommendedReason}
-            </div>
-          </div>
-        )}
-
         {encoderNotice && (
           <p
             className="text-[10px] text-amber-300 flex items-start gap-1 leading-snug"
@@ -713,6 +689,13 @@ export function RecordingDock({
           )}
         </div>
       </div>
+
+      <OutputSettingsModal
+        open={outputSettingsOpen}
+        onClose={() => setOutputSettingsOpen(false)}
+        defaultFormat={recordingFormat === 'mp4' ? 'mp4' : 'mkv'}
+        defaultFps={recordingConfig.fps}
+      />
     </div>
   );
 }
